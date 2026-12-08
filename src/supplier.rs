@@ -176,7 +176,8 @@ mod tests {
     use crate::supplier_repo::SupplierRepository;
 
     fn setup_service() -> SupplierService {
-        let db = Database::new(DatabaseConfig::default()).unwrap();
+        let db = Database::new(DatabaseConfig::in_memory()).unwrap();
+        db.seed_test_users(&["qa_manager"]).unwrap();
         let repo = SupplierRepository::new(db);
         SupplierService::new(AuditLogger::new_test(), repo)
     }

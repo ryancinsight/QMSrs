@@ -192,7 +192,13 @@ mod tests {
         app.move_down();
         println!("✓ 5. CAPA tab navigation working");
         
-        // 6. Test tab switching to Reports
+        // 6. Test tab switching through Suppliers and Training to Reports
+        app.next_tab();
+        assert_eq!(app.current_tab, qmsrs::ui::TabState::Suppliers);
+        app.move_down();
+        app.next_tab();
+        assert_eq!(app.current_tab, qmsrs::ui::TabState::Training);
+        app.move_down();
         app.next_tab();
         assert_eq!(app.current_tab, qmsrs::ui::TabState::Reports);
         app.move_down();

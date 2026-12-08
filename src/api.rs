@@ -20,7 +20,7 @@ use axum::http::{Request, header::AUTHORIZATION};
 use uuid::Uuid;
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::capa::{CapaMetrics, CapaRecord, CapaService};
 use crate::risk::{RiskAssessment, RiskManagementReport, RiskManagementService};
@@ -82,13 +82,13 @@ impl TokenManager {
 #[derive(Clone)]
 pub struct ApiState {
     /// CAPA workflow service (includes audit integration)
-    pub capa_service: CapaService,
+    pub capa_service: Arc<CapaService>,
     /// Risk management service (ISO 14971)
-    pub risk_service: RiskManagementService,
+    pub risk_service: Arc<RiskManagementService>,
     /// Supplier management service
-    pub supplier_service: SupplierService,
+    pub supplier_service: Arc<SupplierService>,
     /// Training management service
-    pub training_service: TrainingService,
+    pub training_service: Arc<TrainingService>,
     /// In-memory CAPA records used for aggregation
     pub capa_records: Arc<RwLock<Vec<CapaRecord>>>,
     /// In-memory risk assessments used for aggregation
@@ -134,10 +134,10 @@ impl ApiState {
         let training_service = TrainingService::new(training_logger, training_repo);
 
         Self {
-            capa_service,
-            risk_service,
-            supplier_service,
-            training_service,
+            capa_service: Arc::new(capa_service),
+            risk_service: Arc::new(risk_service),
+            supplier_service: Arc::new(supplier_service),
+            training_service: Arc::new(training_service),
             capa_records: Arc::new(RwLock::new(Vec::new())),
             risk_assessments: Arc::new(RwLock::new(Vec::new())),
             suppliers: Arc::new(RwLock::new(Vec::new())),
@@ -149,7 +149,7 @@ impl ApiState {
 }
 
 /// API response payload containing aggregated metrics.
-#[derive(Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct MetricsResponse {
     /// Aggregated CAPA statistics
     pub capa_metrics: CapaMetrics,
@@ -240,7 +240,7 @@ pub fn router() -> Router {
     // For demonstration, generate a default token valid for 24 hours with metrics scope.
     let default_token = Uuid::new_v4().to_string();
     state.token_manager.insert_token(default_token.clone(), 60 * 24, vec!["metrics:read".to_string()]);
-    tracing::info!("API authentication token generated", %default_token);
+    tracing::info!("API authentication token generated: {}", default_token);
 
     Router::new()
         .route("/metrics", get(get_metrics))
@@ -249,8 +249,6 @@ pub fn router() -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), token_auth))
         .with_state(state)
 }
-
-pub use MetricsResponse;
 
 /// Start the API server on the provided address (e.g., "127.0.0.1:3000").
 /// This is intended to run in a background Tokio task.
@@ -278,6 +276,11 @@ mod tests {
     /// Build a router and underlying state for test purposes (FIRST compliant).
     async fn setup_test_router() -> (Router, ApiState) {
         let state = ApiState::new();
+        state.token_manager.insert_token(
+            "test-token".to_string(),
+            60,
+            vec!["metrics:read".to_string()],
+        );
         let router = Router::new()
             .route("/metrics", get(super::get_metrics))
             .route("/supplier_metrics", get(super::get_supplier_metrics))
@@ -318,11 +321,19 @@ mod tests {
                 None,
             )
             .expect("create_capa failed");
-        // Transition status to Closed for metrics diversity
-        state
-            .capa_service
-            .update_status(&mut capa, CapaStatus::Closed, "initiator1", None)
-            .expect("status update failed");
+        // Walk the validated lifecycle to Closed for metrics diversity
+        for status in [
+            CapaStatus::InvestigationInProgress,
+            CapaStatus::RootCauseAnalysis,
+            CapaStatus::PreventiveActionInProgress,
+            CapaStatus::EffectivenessVerification,
+            CapaStatus::Closed,
+        ] {
+            state
+                .capa_service
+                .update_status(&mut capa, status, "initiator1", None)
+                .expect("status update failed");
+        }
         state.capa_records.write().unwrap().push(capa);
 
         // Create sample Risk assessment

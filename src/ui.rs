@@ -707,6 +707,20 @@ mod tests {
     #[test]
     fn test_end_to_end_workflow() {
         let mut app = TuiApp::new();
+        // Populate metrics so the supplier and training tabs render navigable rows.
+        app.supplier_metrics = Some(SupplierMetrics {
+            total_count: 1,
+            qualified_count: 1,
+            pending_count: 0,
+            disqualified_count: 0,
+            qualified_percentage: 100.0,
+        });
+        app.training_metrics = Some(TrainingMetrics {
+            total_count: 1,
+            completed: 0,
+            pending: 1,
+            overdue: 0,
+        });
         
         // Simulate a complete user workflow
         

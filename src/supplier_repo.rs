@@ -117,7 +117,7 @@ mod tests {
     use crate::config::DatabaseConfig;
 
     fn setup_repo() -> SupplierRepository {
-        let db = Database::new(DatabaseConfig::default()).unwrap();
+        let db = Database::new(DatabaseConfig::in_memory()).unwrap();
         SupplierRepository::new(db)
     }
 

@@ -7,6 +7,20 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use serde::{Serialize, Deserialize};
 
+#[cfg(test)]
+impl crate::config::DatabaseConfig {
+    /// In-memory configuration for isolated tests.
+    pub fn in_memory() -> Self {
+        Self {
+            url: ":memory:".to_string(),
+            max_connections: 10,
+            wal_mode: false,
+            backup_interval_hours: 24,
+            backup_retention_days: 90,
+        }
+    }
+}
+
 /// Database manager for FDA-compliant QMS with connection pooling
 #[derive(Clone)]
 pub struct Database {
@@ -386,6 +400,21 @@ impl Database {
         func(&conn)
     }
 
+    /// Insert placeholder user rows that foreign-keyed test fixtures reference.
+    #[cfg(test)]
+    pub fn seed_test_users(&self, ids: &[&str]) -> Result<()> {
+        self.with_connection(|conn| {
+            for id in ids {
+                conn.execute(
+                    "INSERT OR IGNORE INTO users (id, username, email, password_hash, salt, role)
+                     VALUES (?1, ?1, ?2, 'test-hash', 'test-salt', 'admin')",
+                    params![id, format!("{id}@example.com")],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     /// Insert audit trail entry
     pub fn insert_audit_entry(&self, entry: &AuditLogEntry) -> Result<()> {
         let conn = self.pool.get()
@@ -737,14 +766,21 @@ mod tests {
 
     #[test]
     fn test_audit_integrity_verification() {
-        let db = Database::new(DatabaseConfig::default()).unwrap();
+        let db = Database::new(DatabaseConfig {
+            url: ":memory:".to_string(),
+            max_connections: 10,
+            wal_mode: false,
+            backup_interval_hours: 24,
+            backup_retention_days: 90,
+        })
+        .unwrap();
         let report = db.verify_audit_integrity().unwrap();
         assert!(report.integrity_verified);
     }
 
     #[test]
     fn test_training_records_table_exists() {
-        let db = Database::new(DatabaseConfig::default()).unwrap();
+        let db = Database::new(DatabaseConfig::in_memory()).unwrap();
         let conn = db.pool.get().unwrap();
         let mut stmt = conn
             .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='training_records'")
@@ -756,7 +792,7 @@ mod tests {
 
     #[test]
     fn test_suppliers_table_exists() {
-        let db = Database::new(DatabaseConfig::default()).unwrap();
+        let db = Database::new(DatabaseConfig::in_memory()).unwrap();
         let conn = db.pool.get().unwrap();
         let mut stmt = conn
             .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='suppliers'")

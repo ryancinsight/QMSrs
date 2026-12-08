@@ -183,6 +183,8 @@ mod tests {
             backup_retention_days: 1,
         })
         .unwrap();
+        db.seed_test_users(&["emp1", "emp2", "manager", "manager1"])
+            .unwrap();
         let repo = TrainingRepository::new(db);
         TrainingService::new(test_logger(), repo)
     }

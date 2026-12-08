@@ -47,7 +47,11 @@ pub fn generate_compliance_report(cfg: &ComplianceReportConfig) -> Result<()> {
     let tmp_path = cfg.output_path.with_extension("tmp");
 
     // Create PDF; built-in fonts avoid external font dependencies.
-    let mut document = Pdf::create(&tmp_path).map_err(|e| QmsError::Application {
+    let file = File::create(&tmp_path).map_err(|e| QmsError::FileSystem {
+        path: tmp_path.display().to_string(),
+        message: format!("Failed to create PDF file: {e}"),
+    })?;
+    let mut document = Pdf::new(file).map_err(|e| QmsError::Application {
         message: format!("Failed to create PDF: {e}"),
     })?;
 
@@ -75,7 +79,7 @@ pub fn generate_compliance_report(cfg: &ComplianceReportConfig) -> Result<()> {
     Ok(())
 }
 
-fn render_header(canvas: &mut Canvas, title: &str, ts: DateTime<Utc>) -> pdf_canvas::Result<()> {
+fn render_header(canvas: &mut Canvas, title: &str, ts: DateTime<Utc>) -> std::io::Result<()> {
     let font = BuiltinFont::Helvetica_Bold;
     canvas.left_text(50.0, 800.0, font, 24.0, title)?;
 
@@ -85,12 +89,12 @@ fn render_header(canvas: &mut Canvas, title: &str, ts: DateTime<Utc>) -> pdf_can
     Ok(())
 }
 
-fn render_metrics_table(canvas: &mut Canvas, metrics: &ComplianceMetrics) -> pdf_canvas::Result<()> {
+fn render_metrics_table(canvas: &mut Canvas, metrics: &ComplianceMetrics) -> std::io::Result<()> {
     let font_label = BuiltinFont::Helvetica_Bold;
     let font_value = BuiltinFont::Helvetica;
 
-    let start_y = 740.0;
-    let line_height = 22.0;
+    let start_y: f32 = 740.0;
+    let line_height: f32 = 22.0;
 
     let rows = vec![
         ("Open CAPA Records", metrics.open_capa.to_string()),
@@ -109,7 +113,7 @@ fn render_metrics_table(canvas: &mut Canvas, metrics: &ComplianceMetrics) -> pdf
     ];
 
     for (idx, (label, value)) in rows.into_iter().enumerate() {
-        let y = start_y - (idx as f64 * line_height);
+        let y = start_y - (idx as f32 * line_height);
         canvas.left_text(50.0, y, font_label, 12.0, label)?;
         canvas.right_text(545.0, y, font_value, 12.0, &value)?;
     }
@@ -117,7 +121,7 @@ fn render_metrics_table(canvas: &mut Canvas, metrics: &ComplianceMetrics) -> pdf
     Ok(())
 }
 
-fn render_footer(canvas: &mut Canvas, version: &str) -> pdf_canvas::Result<()> {
+fn render_footer(canvas: &mut Canvas, version: &str) -> std::io::Result<()> {
     canvas.line(50.0, 100.0, 545.0, 100.0)?;
     let footer_text = format!("QMSrs version {} | © 2025 QMS Development Team", version);
     canvas.center_text(297.5, 85.0, BuiltinFont::Helvetica, 10.0, &footer_text)?;

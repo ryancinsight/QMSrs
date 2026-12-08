@@ -47,43 +47,56 @@ impl<'a> AdverseEventRepo<'a> {
 
     /// Persist a new adverse event entry.
     pub fn insert(&self, event: &AdverseEvent) -> Result<()> {
-        let conn = self.db.get_conn()?;
-        conn.execute(
-            "INSERT INTO adverse_events (id, reported_on, reporter, description, severity)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            (
-                event.id.to_string(),
-                event.reported_on.to_rfc3339(),
-                &event.reporter,
-                &event.description,
-                event.severity as i32,
-            ),
-        )?;
-        Ok(())
+        self.db.with_connection(|conn| {
+            conn.execute(
+                "INSERT INTO adverse_events (id, reported_on, reporter, description, severity)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                (
+                    event.id.to_string(),
+                    event.reported_on.to_rfc3339(),
+                    &event.reporter,
+                    &event.description,
+                    event.severity as i32,
+                ),
+            )?;
+            Ok(())
+        })
     }
 
     /// Fetch an event by UUID.
     pub fn get(&self, id: Uuid) -> Result<AdverseEvent> {
-        let conn = self.db.get_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT id, reported_on, reporter, description, severity FROM adverse_events WHERE id = ?1",
-        )?;
-        let row = stmt.query_row((id.to_string(),), |row| {
+        self.db.with_connection(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, reported_on, reporter, description, severity FROM adverse_events WHERE id = ?1",
+            )?;
+            let (id_text, reported_text, reporter, description, severity) =
+                stmt.query_row((id.to_string(),), |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i32>(4)?,
+                    ))
+                })?;
             Ok(AdverseEvent {
-                id: Uuid::parse_str(row.get::<_, String>(0)?.as_str()).map_err(|e| QmsError::Application { message: format!("Invalid UUID in DB: {e}") })?,
-                reported_on: DateTime::parse_from_rfc3339(row.get::<_, String>(1)?.as_str())
-                    .map_err(|e| QmsError::Application { message: format!("Invalid timestamp in DB: {e}") })?
+                id: Uuid::parse_str(&id_text).map_err(|e| QmsError::Application {
+                    message: format!("Invalid UUID in DB: {e}"),
+                })?,
+                reported_on: DateTime::parse_from_rfc3339(&reported_text)
+                    .map_err(|e| QmsError::Application {
+                        message: format!("Invalid timestamp in DB: {e}"),
+                    })?
                     .with_timezone(&Utc),
-                reporter: row.get(2)?,
-                description: row.get(3)?,
-                severity: match row.get::<_, i32>(4)? {
+                reporter,
+                description,
+                severity: match severity {
                     0 => Severity::Critical,
                     1 => Severity::Major,
                     _ => Severity::Minor,
                 },
             })
-        })?;
-        Ok(row)
+        })
     }
 }
 
@@ -94,11 +107,9 @@ mod tests {
 
     #[test]
     fn test_insert_and_get_event() {
-        let db = Database::in_memory().unwrap();
-        db.initialize_schema().unwrap();
+        let db = Database::new(crate::config::DatabaseConfig::in_memory()).unwrap();
         // add adverse_events table for tests
-        {
-            let conn = db.get_conn().unwrap();
+        db.with_connection(|conn| {
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS adverse_events (
                     id TEXT PRIMARY KEY,
@@ -108,9 +119,10 @@ mod tests {
                     severity INTEGER NOT NULL
                 )",
                 (),
-            )
-            .unwrap();
-        }
+            )?;
+            Ok(())
+        })
+        .unwrap();
         let repo = AdverseEventRepo::new(&db);
         let event = AdverseEvent::new("tester", "failure mode detected", Severity::Major);
         repo.insert(&event).unwrap();

@@ -472,7 +472,7 @@ impl CapaService {
 }
 
 /// CAPA metrics for reporting and dashboard
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapaMetrics {
     pub total_count: usize,
     pub status_counts: HashMap<String, usize>,

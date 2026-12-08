@@ -241,16 +241,22 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
+    fn test_config() -> Config {
+        let mut config = Config::default();
+        config.database = crate::config::DatabaseConfig::in_memory();
+        config
+    }
+
     #[tokio::test]
     async fn test_app_creation() {
-        let config = Config::default();
+        let config = test_config();
         let app = App::new(config).await;
         assert!(app.is_ok());
     }
 
     #[tokio::test]
     async fn test_startup_validation() {
-        let config = Config::default();
+        let config = test_config();
         let app = App::new(config).await.unwrap();
         
         let result = app.validate_startup();
@@ -259,7 +265,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_system_status() {
-        let config = Config::default();
+        let config = test_config();
         let app = App::new(config).await.unwrap();
         
         let status = app.get_system_status();
@@ -270,7 +276,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_system_session_creation() {
-        let config = Config::default();
+        let config = test_config();
         let mut app = App::new(config).await.unwrap();
         
         let result = app.create_system_session();

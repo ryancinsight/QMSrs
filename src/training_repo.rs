@@ -157,6 +157,7 @@ mod tests {
             backup_retention_days: 1,
         })
         .unwrap();
+        db.seed_test_users(&["emp_test", "manager"]).unwrap();
         TrainingRepository::new(db)
     }
 
