@@ -2,7 +2,7 @@
 
 ## 1. Product Overview
 **Product Name**: QMSrs - FDA Compliant Medical Device Quality Management System
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Target**: FDA 21 CFR Part 820 compliance
 **Platform**: Terminal-based application using Rust and ratatui
 
@@ -133,11 +133,22 @@ Each requirement broken into testable units with acceptance criteria
   - ✅ CAPA-TUI Integration - TASK-018
   - Advanced TUI features and user interaction
   - Performance optimization and scalability
-- **Phase 3**: Reporting + User Management + Training Records
+- **Phase 3**: Reporting + User Management + Training Records ✅ COMPLETED
   - ✅ JSON Metrics Endpoint and Axum API service (TASK-020, TASK-021)
   - Reporting Dashboard with FDA-required reports
   - Training Records and competency tracking
   - Supplier Management and vendor qualification
+- **Phase 4**: Performance Optimization & Compliance PDF Reporting ✅ COMPLETED
+  - ✅ Response time <100 ms for API endpoints (TASK-031)
+  - ✅ In-memory caching layer for metrics (TASK-031)
+  - ✅ PDF export engine for compliance reports (TASK-033)
+  - ✅ PDF template library and branding guidelines (TASK-032)
+  - Further UX refinements and accessibility (TASK-034,TASK-035 ongoing)
+
+- **Phase 5**: Post-Market Surveillance & Cloud Synchronization (NEXT)
+  - ✅ Adverse Event Logging core domain & repository (TASK-040–041)
+  - Cloud backup service scaffolding (TASK-042)
+  - Real-time signal detection prototype (TASK-043)
 
 ## 7. Acceptance Criteria (Phase 2)
 
@@ -190,9 +201,9 @@ Each requirement broken into testable units with acceptance criteria
   - **S**: Single purpose: KPI reporting
   - **T**: Testable via simulated datasets
 
-### 2.7.5 Supplier Management & Qualification (IN PROGRESS)
+### 2.7.5 Supplier Management & Qualification (COMPLETED)
 
-- **REQ-SUP001**: Supplier Record Management (SCHEMA ✅)
+- **REQ-SUP001**: Supplier Record Management ✅ COMPLETED
   - **I**: Independent module; no CAPA dependency
   - **N**: Supplier types and risk categories configurable
   - **V**: Enables compliant supplier qualification evidence
@@ -207,6 +218,8 @@ Each requirement broken into testable units with acceptance criteria
   - **E**: 1 day for aggregation & display
   - **S**: Single purpose: KPI reporting
   - **T**: Testable via simulated datasets
+
+- **REQ-SUP003**: Supplier TUI Integration ✅ COMPLETED
 
 ### Acceptance Criteria – Supplier Management
 - **AC-SUP001**: System shall create, edit, qualify, and disqualify suppliers with full audit trail
