@@ -26,6 +26,13 @@ pub mod risk;
 pub mod security;
 pub mod ui;
 pub mod capa;  // TASK-017: CAPA workflow management
+pub mod api; // Phase 3: RESTful API integration
+pub mod training; // Phase 3: Training records module
+pub mod training_repo; // Phase 3: Training records persistence layer
+pub mod supplier_repo; // Phase 3: Supplier management persistence
+pub mod supplier; // Phase 3: Supplier management domain
+pub mod pdf_report; // Phase 4: Compliance PDF reporting
+pub mod post_market; // Phase 5: Post-market surveillance
 
 pub use error::{QmsError, Result};
 

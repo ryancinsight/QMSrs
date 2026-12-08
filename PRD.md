@@ -2,7 +2,7 @@
 
 ## 1. Product Overview
 **Product Name**: QMSrs - FDA Compliant Medical Device Quality Management System
-**Version**: 1.1.0
+**Version**: 1.3.0
 **Target**: FDA 21 CFR Part 820 compliance
 **Platform**: Terminal-based application using Rust and ratatui
 
@@ -10,8 +10,8 @@
 
 ### 2.1 Independent Requirements
 - **REQ-001**: Document Control System - Manage controlled documents with version control, approval workflows ✅ COMPLETED
-- **REQ-002**: Risk Management Module - ISO 14971 compliant risk assessment and mitigation tracking 🔄 IN PROGRESS
-- **REQ-003**: CAPA System - Corrective and Preventive Action workflow management 
+- **REQ-002**: Risk Management Module - ISO 14971 compliant risk assessment and mitigation tracking ✅ COMPLETED
+- **REQ-003**: CAPA System - Corrective and Preventive Action workflow management ✅ COMPLETED
 - **REQ-004**: Audit Trail - Complete audit logging of all system activities ✅ COMPLETED
 - **REQ-005**: User Management - Role-based access control (RBAC) with FDA compliant user authentication ✅ COMPLETED
 
@@ -30,14 +30,14 @@
 ### 2.4 Estimable Components
 - **Core TUI Framework**: 2-3 days ✅ COMPLETED
 - **Document Control**: 3-4 days ✅ COMPLETED
-- **Risk Management**: 4-5 days 🔄 IN PROGRESS
+- **Risk Management**: 4-5 days ✅ COMPLETED
 - **CAPA System**: 3-4 days
 - **Audit Trail**: 2-3 days ✅ COMPLETED
 
 ### 2.5 Small, Testable Features
 Each requirement broken into testable units with acceptance criteria
 
-## 2.6 Phase 2 Specific Requirements (CURRENT FOCUS)
+## 2.6 Phase 2 Specific Requirements (COMPLETED)
 
 ### 2.6.1 Risk Management Module (ISO 14971)
 - **REQ-R001**: Risk Assessment Creation and Management
@@ -126,17 +126,29 @@ Each requirement broken into testable units with acceptance criteria
   - ✅ User authentication and session management (TASK-012)
   - ✅ Main application integration with async runtime (TASK-013)
   - ✅ End-to-end TUI workflow testing (TASK-014)
-- **Phase 2**: Risk Management + CAPA System (🔄 CURRENT DEVELOPMENT)
-  - 🔄 Risk Management Module (ISO 14971 compliance) - TASK-015
-  - 🔄 Risk Management Database Schema - TASK-016  
-  - CAPA System (Corrective and Preventive Action workflow) - TASK-017
-  - CAPA-TUI Integration - TASK-018
+- **Phase 2**: Risk Management + CAPA System ✅ COMPLETED
+  - ✅ Risk Management Module (ISO 14971 compliance) - TASK-015
+  - ✅ Risk Management Database Schema - TASK-016  
+  - ✅ CAPA System (Corrective and Preventive Action workflow) - TASK-017
+  - ✅ CAPA-TUI Integration - TASK-018
   - Advanced TUI features and user interaction
   - Performance optimization and scalability
-- **Phase 3**: Reporting + User Management + Training Records
+- **Phase 3**: Reporting + User Management + Training Records ✅ COMPLETED
+  - ✅ JSON Metrics Endpoint and Axum API service (TASK-020, TASK-021)
   - Reporting Dashboard with FDA-required reports
   - Training Records and competency tracking
   - Supplier Management and vendor qualification
+- **Phase 4**: Performance Optimization & Compliance PDF Reporting ✅ COMPLETED
+  - ✅ Response time <100 ms for API endpoints (TASK-031)
+  - ✅ In-memory caching layer for metrics (TASK-031)
+  - ✅ PDF export engine for compliance reports (TASK-033)
+  - ✅ PDF template library and branding guidelines (TASK-032)
+  - Further UX refinements and accessibility (TASK-034,TASK-035 ongoing)
+
+- **Phase 5**: Post-Market Surveillance & Cloud Synchronization (NEXT)
+  - ✅ Adverse Event Logging core domain & repository (TASK-040–041)
+  - Cloud backup service scaffolding (TASK-042)
+  - Real-time signal detection prototype (TASK-043)
 
 ## 7. Acceptance Criteria (Phase 2)
 
@@ -153,3 +165,64 @@ Each requirement broken into testable units with acceptance criteria
 - **AC-C003**: CAPA effectiveness verification shall be tracked and documented
 - **AC-C004**: All CAPA activities shall maintain complete audit trail
 - **AC-C005**: CAPA system shall support FDA inspection requirements
+
+## 2.7 Phase 3 Specific Requirements (CURRENT FOCUS)
+
+### 2.7.1 RESTful API Integration ✅ COMPLETED
+- **REQ-API001**: JSON Metrics Endpoint exposing CAPA and Risk summaries ✅ COMPLETED
+
+### 2.7.2 Advanced Reporting Dashboard ✅ COMPLETED
+- **REQ-REP001**: TUI Reports Tab to fetch live metrics via API ✅ COMPLETED
+
+### 2.7.3 External System Authentication ✅ COMPLETED
+- **REQ-AUTH001**: API token-based authentication
+  - **I**: Guards only API routes
+  - **N**: Token TTL and scopes configurable
+  - **V**: Secures external access channels
+  - **E**: 1 day implementation (actual: 0.5 day)
+  - **S**: Authentication/authorization responsibility
+  - **T**: Tested with positive, missing, and invalid token scenarios – all passing
+
+### 2.7.4 Training Records & Competency Tracking ✅ **COMPLETED**
+
+- **REQ-TRAIN001**: Employee Training Record Management ✅ **COMPLETED**
+  - **I**: Independent module for training data; no CAPA dependency
+  - **N**: Training types (SOP, Policy, Safety) configurable
+  - **V**: Ensures personnel competency evidence for audits
+  - **E**: 2 days for core CRUD & metrics
+  - **S**: Single responsibility: training management
+  - **T**: Testable via training scenarios and metric calculations
+
+- **REQ-TRAIN002**: Training Metrics Dashboard Integration ✅ **COMPLETED**
+  - **I**: Aggregates data from training module only
+  - **N**: KPI formulas adjustable (completion %, overdue count)
+  - **V**: Provides at-a-glance compliance status
+  - **E**: 1 day for metrics aggregation
+  - **S**: Single purpose: KPI reporting
+  - **T**: Testable via simulated datasets
+
+### 2.7.5 Supplier Management & Qualification (COMPLETED)
+
+- **REQ-SUP001**: Supplier Record Management ✅ COMPLETED
+  - **I**: Independent module; no CAPA dependency
+  - **N**: Supplier types and risk categories configurable
+  - **V**: Enables compliant supplier qualification evidence
+  - **E**: 2 days for core CRUD & metrics
+  - **S**: Single responsibility: supplier management
+  - **T**: Testable via supplier lifecycle scenarios
+
+- **REQ-SUP002**: Supplier Metrics Dashboard Integration ✅ COMPLETED
+  - **I**: Aggregates data from supplier module only
+  - **N**: KPI formulas adjustable (qualified %, disqualified count)
+  - **V**: Provides compliance insights on supply chain
+  - **E**: 1 day for aggregation & display
+  - **S**: Single purpose: KPI reporting
+  - **T**: Testable via simulated datasets
+
+- **REQ-SUP003**: Supplier TUI Integration ✅ COMPLETED
+
+### Acceptance Criteria – Supplier Management
+- **AC-SUP001**: System shall create, edit, qualify, and disqualify suppliers with full audit trail
+- **AC-SUP002**: Supplier qualification status shall be traceable and encrypted
+- **AC-SUP003**: Supplier metrics shall be accurate and available via API
+- **AC-SUP004**: All supplier data actions shall satisfy FDA Part 11 signature/logging requirements

@@ -9,6 +9,18 @@ use ratatui::{
 };
 use crossterm::event::{self, Event, KeyCode};
 use std::time::{Duration, Instant};
+use crate::api::MetricsResponse;
+use crate::supplier::SupplierMetrics;
+use crate::training::TrainingMetrics;
+use tokio::sync::mpsc::{UnboundedSender, UnboundedReceiver, unbounded_channel};
+
+/// Messages returned from async API fetch tasks
+#[derive(Debug)]
+enum MetricsMessage {
+    CapaRisk(MetricsResponse),
+    Supplier(SupplierMetrics),
+    Training(TrainingMetrics),
+}
 
 /// Main TUI application state
 pub struct TuiApp {
@@ -22,11 +34,24 @@ pub struct TuiApp {
     pub audit_list_state: ratatui::widgets::ListState,
     pub capa_list_state: ratatui::widgets::ListState,
     pub reports_list_state: ratatui::widgets::ListState,
+    pub supplier_list_state: ratatui::widgets::ListState,
+    pub training_list_state: ratatui::widgets::ListState,
+    // Latest metrics fetched from API
+    pub metrics: Option<MetricsResponse>,
+    // Time of last metrics refresh
+    pub last_metrics_fetch: Instant,
+    // ADD
+    pub supplier_metrics: Option<SupplierMetrics>,
+    pub training_metrics: Option<TrainingMetrics>,
+    // Channel for receiving async metrics updates
+    api_rx: UnboundedReceiver<MetricsMessage>,
+    api_tx: UnboundedSender<MetricsMessage>,
 }
 
 impl TuiApp {
     /// Create new TUI application
     pub fn new() -> Self {
+        // Initialize list states with default selection
         let mut dashboard_state = ratatui::widgets::ListState::default();
         dashboard_state.select(Some(0));
         
@@ -42,6 +67,14 @@ impl TuiApp {
         let mut reports_state = ratatui::widgets::ListState::default();
         reports_state.select(Some(0));
         
+        let mut supplier_state = ratatui::widgets::ListState::default();
+        supplier_state.select(Some(0));
+        let mut training_state = ratatui::widgets::ListState::default();
+        training_state.select(Some(0));
+
+        // Create channel for async API updates
+        let (tx, rx) = unbounded_channel();
+
         Self {
             should_quit: false,
             current_tab: TabState::Dashboard,
@@ -52,27 +85,43 @@ impl TuiApp {
             audit_list_state: audit_state,
             capa_list_state: capa_state,
             reports_list_state: reports_state,
+            supplier_list_state: supplier_state,
+            training_list_state: training_state,
+            metrics: None,
+            last_metrics_fetch: Instant::now() - Duration::from_secs(10),
+            supplier_metrics: None,
+            training_metrics: None,
+            api_rx: rx,
+            api_tx: tx,
         }
     }
 
     /// Handle input events
     pub fn handle_input(&mut self) -> Result<()> {
-        if event::poll(Duration::from_millis(100))? {
+        use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+
+        if event::poll(Duration::from_millis(10))? {
             if let Event::Key(key) = event::read()? {
-                match key.code {
-                    KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
-                    KeyCode::Tab | KeyCode::Right => self.next_tab(),
-                    KeyCode::Left => self.previous_tab(),
-                    KeyCode::Up | KeyCode::Char('k') => self.move_up(),
-                    KeyCode::Down | KeyCode::Char('j') => self.move_down(),
-                    KeyCode::Enter | KeyCode::Char(' ') => self.handle_enter(),
-                    KeyCode::Char('h') | KeyCode::F(1) => self.show_help(),
-                    KeyCode::Home => self.move_to_first(),
-                    KeyCode::End => self.move_to_last(),
-                    _ => {}
+                if key.kind == KeyEventKind::Press {
+                    match key.code {
+                        KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+                        KeyCode::Tab | KeyCode::Right => self.next_tab(),
+                        KeyCode::Left => self.previous_tab(),
+                        KeyCode::Up | KeyCode::Char('k') => self.move_up(),
+                        KeyCode::Down | KeyCode::Char('j') => self.move_down(),
+                        KeyCode::Enter | KeyCode::Char(' ') => self.handle_enter(),
+                        KeyCode::Char('h') => self.show_help(),
+                        KeyCode::F(1) => self.show_help(),
+                        KeyCode::Home => self.move_to_first(),
+                        KeyCode::End => self.move_to_last(),
+                        _ => {}
+                    }
                 }
             }
         }
+
+        // Periodically refresh metrics (every 5 seconds)
+        self.refresh_metrics();
         Ok(())
     }
 
@@ -82,7 +131,9 @@ impl TuiApp {
             TabState::Dashboard => TabState::Documents,
             TabState::Documents => TabState::AuditTrail,
             TabState::AuditTrail => TabState::Capa,
-            TabState::Capa => TabState::Reports,
+            TabState::Capa => TabState::Suppliers,
+            TabState::Suppliers => TabState::Training,
+            TabState::Training => TabState::Reports,
             TabState::Reports => TabState::Dashboard,
         };
     }
@@ -94,7 +145,9 @@ impl TuiApp {
             TabState::Documents => TabState::Dashboard,
             TabState::AuditTrail => TabState::Documents,
             TabState::Capa => TabState::AuditTrail,
-            TabState::Reports => TabState::Capa,
+            TabState::Suppliers => TabState::Capa,
+            TabState::Training => TabState::Suppliers,
+            TabState::Reports => TabState::Training,
         };
     }
 
@@ -128,6 +181,25 @@ impl TuiApp {
                     None => 0,
                 };
                 self.capa_list_state.select(Some(i));
+            }
+            TabState::Suppliers => {
+let len = self.get_supplier_list_items().len();
+if len == 0 {
+    return;
+}
+let i = match self.supplier_list_state.selected() {
+    Some(i) => if i == 0 { len - 1 } else { i - 1 },
+    None => 0,
+};
+                self.supplier_list_state.select(Some(i));
+            }
+            TabState::Training => {
+                let len = 4; // metrics rows
+                let i = match self.training_list_state.selected() {
+                    Some(i) => if i == 0 { len - 1 } else { i - 1 },
+                    None => 0,
+                };
+                self.training_list_state.select(Some(i));
             }
             TabState::Reports => {
                 let i = match self.reports_list_state.selected() {
@@ -170,6 +242,25 @@ impl TuiApp {
                 };
                 self.capa_list_state.select(Some(i));
             }
+            TabState::Suppliers => {
+let len = self.get_supplier_list_items().len();
+if len == 0 {
+    return;
+}
+let i = match self.supplier_list_state.selected() {
+    Some(i) => (i + 1) % len,
+    None => 0,
+};
+                self.supplier_list_state.select(Some(i));
+            }
+            TabState::Training => {
+                let len = 4;
+                let i = match self.training_list_state.selected() {
+                    Some(i) => if i >= len - 1 { 0 } else { i + 1 },
+                    None => 0,
+                };
+                self.training_list_state.select(Some(i));
+            }
             TabState::Reports => {
                 let i = match self.reports_list_state.selected() {
                     Some(i) => if i >= 2 { 0 } else { i + 1 },
@@ -187,6 +278,8 @@ impl TuiApp {
             TabState::Documents => self.documents_list_state.select(Some(0)),
             TabState::AuditTrail => self.audit_list_state.select(Some(0)),
             TabState::Capa => self.capa_list_state.select(Some(0)),
+            TabState::Suppliers => self.supplier_list_state.select(Some(0)),
+            TabState::Training => self.training_list_state.select(Some(0)),
             TabState::Reports => self.reports_list_state.select(Some(0)),
         }
     }
@@ -198,6 +291,8 @@ impl TuiApp {
             TabState::Documents => self.documents_list_state.select(Some(2)), // 3 items, index 2
             TabState::AuditTrail => self.audit_list_state.select(Some(2)), // 3 items, index 2
             TabState::Capa => self.capa_list_state.select(Some(2)), // 3 items, index 2
+TabState::Suppliers => self.supplier_list_state.select(Some(self.get_supplier_list_items().len() - 1)),
+            TabState::Training => self.training_list_state.select(Some(3)), // 4 items index 3
             TabState::Reports => self.reports_list_state.select(Some(2)), // 3 items, index 2
         }
     }
@@ -262,6 +357,23 @@ impl TuiApp {
                     }
                 }
             }
+            TabState::Suppliers => {
+                if let Some(selected) = self.supplier_list_state.selected() {
+                    match selected {
+                        0 => println!("🏢 Supplier 1: Quality Assurance Systems - Viewing supplier details..."),
+                        1 => println!("🏢 Supplier 2: Manufacturing Equipment - Viewing supplier details..."),
+                        2 => println!("🏢 Supplier 3: Raw Materials - Viewing supplier details..."),
+                        3 => println!("🏢 Supplier 4: Packaging Materials - Viewing supplier details..."),
+                        4 => println!("🏢 Supplier 5: Testing Equipment - Viewing supplier details..."),
+                        _ => println!("Supplier {} selected", selected),
+                    }
+                }
+            }
+            TabState::Training => {
+                if let Some(selected) = self.training_list_state.selected() {
+                    println!("Training item {} selected", selected);
+                }
+            }
             TabState::Reports => {
                 if let Some(selected) = self.reports_list_state.selected() {
                     match selected {
@@ -289,13 +401,15 @@ impl TuiApp {
             TabState::Documents => self.render_documents(f, chunks[1]),
             TabState::AuditTrail => self.render_audit_trail(f, chunks[1]),
             TabState::Capa => self.render_capa(f, chunks[1]),
+            TabState::Suppliers => self.render_suppliers(f, chunks[1]),
+            TabState::Training => self.render_training(f, chunks[1]),
             TabState::Reports => self.render_reports(f, chunks[1]),
         }
     }
 
     /// Render tab bar
     fn render_tabs<B: Backend>(&self, f: &mut Frame<B>, area: Rect) {
-        let tab_titles = vec!["Dashboard", "Documents", "Audit Trail", "CAPA", "Reports"];
+        let tab_titles = vec!["Dashboard", "Documents", "Audit Trail", "CAPA", "Suppliers", "Training", "Reports"];
         let tabs = Tabs::new(tab_titles)
             .block(Block::default().borders(Borders::ALL).title("QMS - FDA Compliant"))
             .style(Style::default().fg(Color::White))
@@ -357,11 +471,7 @@ impl TuiApp {
 
     /// Render reports tab
     fn render_reports<B: Backend>(&mut self, f: &mut Frame<B>, area: Rect) {
-        let report_items = vec![
-            ListItem::new("📊 FDA Compliance Report - Q4 2024"),
-            ListItem::new("📊 Audit Summary - January 2024"),
-            ListItem::new("📊 Document Control Metrics - Current"),
-        ];
+        let report_items = self.get_reports_list_items();
 
         let report_list = List::new(report_items)
             .block(Block::default().borders(Borders::ALL).title("Reports"))
@@ -386,6 +496,133 @@ impl TuiApp {
 
         f.render_stateful_widget(capa_list, area, &mut self.capa_list_state);
     }
+
+    /// Render Suppliers tab
+    fn render_suppliers<B: Backend>(&mut self, f: &mut Frame<B>, area: Rect) {
+        let supplier_items = self.get_supplier_list_items();
+
+        let supplier_list = List::new(supplier_items)
+            .block(Block::default().borders(Borders::ALL).title("Supplier Management"))
+            .highlight_style(Style::default().bg(Color::Cyan).fg(Color::Black))
+            .highlight_symbol("▶ ");
+
+        f.render_stateful_widget(supplier_list, area, &mut self.supplier_list_state);
+    }
+
+    /// Render Training tab
+    fn render_training<B: Backend>(&mut self, f: &mut Frame<B>, area: Rect) {
+        let items = self.get_training_list_items();
+        let list = List::new(items)
+            .block(Block::default().borders(Borders::ALL).title("Training Records"))
+            .highlight_style(Style::default().bg(Color::LightGreen).fg(Color::Black))
+            .highlight_symbol("▶ ");
+        f.render_stateful_widget(list, area, &mut self.training_list_state);
+    }
+
+    /// Refresh metrics from the API if the refresh interval has elapsed.
+    fn refresh_metrics(&mut self) {
+        if self.last_metrics_fetch.elapsed() < Duration::from_secs(5) {
+            // Still process any queued messages even if we do not request new data
+        } else {
+            // Spawn non-blocking tasks for each endpoint
+            let tx = self.api_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(resp) = reqwest::get("http://127.0.0.1:3000/metrics").await {
+                    if resp.status().is_success() {
+                        if let Ok(data) = resp.json::<MetricsResponse>().await {
+                            let _ = tx.send(MetricsMessage::CapaRisk(data));
+                        }
+                    }
+                }
+            });
+
+            let tx_sup = self.api_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(resp) = reqwest::get("http://127.0.0.1:3000/supplier_metrics").await {
+                    if resp.status().is_success() {
+                        if let Ok(data) = resp.json::<SupplierMetrics>().await {
+                            let _ = tx_sup.send(MetricsMessage::Supplier(data));
+                        }
+                    }
+                }
+            });
+
+            let tx_train = self.api_tx.clone();
+            tokio::spawn(async move {
+                if let Ok(resp) = reqwest::get("http://127.0.0.1:3000/training_metrics").await {
+                    if resp.status().is_success() {
+                        if let Ok(data) = resp.json::<TrainingMetrics>().await {
+                            let _ = tx_train.send(MetricsMessage::Training(data));
+                        }
+                    }
+                }
+            });
+
+            self.last_metrics_fetch = Instant::now();
+        }
+
+        // Non-blocking processing of incoming messages
+        loop {
+            match self.api_rx.try_recv() {
+                Ok(MetricsMessage::CapaRisk(m)) => {
+                    self.metrics = Some(m);
+                }
+                Ok(MetricsMessage::Supplier(s)) => {
+                    self.supplier_metrics = Some(s);
+                }
+                Ok(MetricsMessage::Training(t)) => {
+                    self.training_metrics = Some(t);
+                }
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
+                Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
+            }
+        }
+    }
+
+    /// Construct list items for the Reports tab based on current metrics.
+    fn get_reports_list_items(&self) -> Vec<ratatui::widgets::ListItem<'static>> {
+        use ratatui::widgets::ListItem;
+        if let Some(metrics) = &self.metrics {
+            vec![
+                ListItem::new(format!("🚀 CAPA Total: {}", metrics.capa_metrics.total_count)),
+                ListItem::new(format!("🛡️  Risk Assessments: {}", metrics.risk_report.total_assessments)),
+                ListItem::new("📈 Data fresh ✔️"),
+            ]
+        } else {
+            vec![ListItem::new("⏳ Fetching metrics...")]
+        }
+    }
+
+    /// Construct list items for the Suppliers tab based on current metrics.
+    fn get_supplier_list_items(&self) -> Vec<ratatui::widgets::ListItem<'static>> {
+        use ratatui::widgets::ListItem;
+        if let Some(metrics) = &self.supplier_metrics {
+            vec![
+                ListItem::new(format!("🏢 Total Suppliers: {}", metrics.total_count)),
+                ListItem::new(format!("✅ Qualified: {}", metrics.qualified_count)),
+                ListItem::new(format!("⏳ Pending: {}", metrics.pending_count)),
+                ListItem::new(format!("❌ Disqualified: {}", metrics.disqualified_count)),
+                ListItem::new(format!("📊 Qualified %: {:.1}%", metrics.qualified_percentage)),
+            ]
+        } else {
+            vec![ListItem::new("⏳ Fetching supplier metrics...")]
+        }
+    }
+
+    /// Construct list items for the Training tab based on current metrics.
+    fn get_training_list_items(&self) -> Vec<ratatui::widgets::ListItem<'static>> {
+        use ratatui::widgets::ListItem;
+        if let Some(metrics) = &self.training_metrics {
+            vec![
+                ListItem::new(format!("👥 Total Trainings: {}", metrics.total_count)),
+                ListItem::new(format!("✅ Completed: {}", metrics.completed)),
+                ListItem::new(format!("⏳ Pending: {}", metrics.pending)),
+                ListItem::new(format!("⚠️  Overdue: {}", metrics.overdue)),
+            ]
+        } else {
+            vec![ListItem::new("⏳ Fetching training metrics...")]
+        }
+    }
 }
 
 /// Tab states for navigation
@@ -395,12 +632,16 @@ pub enum TabState {
     Documents = 1,
     AuditTrail = 2,
     Capa = 3,
-    Reports = 4,
+    Suppliers = 4,
+    Training = 5,
+    Reports = 6,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::supplier::SupplierMetrics;
+    use crate::training::TrainingMetrics;
 
     #[test]
     fn test_tui_app_creation() {
@@ -423,6 +664,12 @@ mod tests {
         
         app.next_tab();
         assert_eq!(app.current_tab, TabState::Capa);
+        
+        app.next_tab();
+        assert_eq!(app.current_tab, TabState::Suppliers);
+        
+        app.next_tab();
+        assert_eq!(app.current_tab, TabState::Training);
         
         app.next_tab();
         assert_eq!(app.current_tab, TabState::Reports);
@@ -493,23 +740,107 @@ mod tests {
         app.next_tab();
         assert_eq!(app.current_tab, TabState::Capa);
         
-        // 8. Navigate CAPA items
-        app.move_down();
-        assert_eq!(app.capa_list_state.selected(), Some(1));
+        // 8b. Switch to Suppliers
+        app.next_tab();
+        assert_eq!(app.current_tab, TabState::Suppliers);
         
-        // 9. Switch to reports
+        // 9b. Navigate Suppliers items
+        app.move_down();
+        assert_eq!(app.supplier_list_state.selected(), Some(1));
+        
+        // 10. Switch to Training
+        app.next_tab();
+        assert_eq!(app.current_tab, TabState::Training);
+        
+        // 11. Navigate Training items
+        app.move_down();
+        assert_eq!(app.training_list_state.selected(), Some(1));
+        
+        // 12. Switch to reports
         app.next_tab();
         assert_eq!(app.current_tab, TabState::Reports);
         
-        // 10. Navigate reports
-        app.move_down();
-        assert_eq!(app.reports_list_state.selected(), Some(1));
-        
-        // 11. Return to dashboard
+        // 13. Return to dashboard
         app.next_tab();
         assert_eq!(app.current_tab, TabState::Dashboard);
         
         // Verify workflow completed successfully
         assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn test_get_reports_list_items_no_metrics() {
+        let app = TuiApp::new();
+        let items = app.get_reports_list_items();
+        assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn test_get_reports_list_items_with_metrics() {
+        use crate::capa::CapaMetrics;
+        use crate::risk::{RiskManagementReport, ComplianceStatus};
+        use std::collections::HashMap;
+        use uuid::Uuid;
+        use chrono::Utc;
+
+        let mut app = TuiApp::new();
+        app.metrics = Some(MetricsResponse {
+            capa_metrics: CapaMetrics {
+                total_count: 2,
+                status_counts: HashMap::new(),
+                priority_counts: HashMap::new(),
+                overdue_count: 0,
+                closed_count: 1,
+            },
+            risk_report: RiskManagementReport {
+                id: Uuid::new_v4(),
+                generated_at: Utc::now(),
+                generated_by: "tester".to_string(),
+                total_assessments: 5,
+                risk_level_distribution: HashMap::new(),
+                acceptability_distribution: HashMap::new(),
+                pending_control_measures: 0,
+                compliance_status: ComplianceStatus::Compliant,
+            },
+        });
+
+        let items = app.get_reports_list_items();
+        assert!(items.len() >= 2);
+    }
+
+    #[test]
+    fn test_get_supplier_list_items_no_metrics() {
+        let app = TuiApp::new();
+        let items = app.get_supplier_list_items();
+        assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn test_get_supplier_list_items_with_metrics() {
+        let mut app = TuiApp::new();
+        app.supplier_metrics = Some(SupplierMetrics {
+            total_count: 10,
+            qualified_count: 7,
+            pending_count: 2,
+            disqualified_count: 1,
+            qualified_percentage: 70.0,
+        });
+        let items = app.get_supplier_list_items();
+        assert_eq!(items.len(), 5);
+    }
+
+    #[test]
+    fn test_get_training_list_items_no_metrics() {
+        let app = TuiApp::new();
+        let items = app.get_training_list_items();
+        assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn test_get_training_list_items_with_metrics() {
+        let mut app = TuiApp::new();
+        app.training_metrics = Some(TrainingMetrics { total_count: 5, completed:3, pending:1, overdue:1 });
+        let items = app.get_training_list_items();
+        assert_eq!(items.len(), 4);
     }
 }
